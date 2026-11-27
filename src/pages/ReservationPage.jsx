@@ -17,9 +17,9 @@ import { formatCurrency, formatDate } from '../i18n/formatters';
 import './ReservationPage.css';
 
 const TABLE_SLOTS = [
-  { x: 22, y: 27 }, { x: 36, y: 27 }, { x: 50, y: 27 }, { x: 64, y: 27 }, { x: 78, y: 27 },
+  { x: 24, y: 27 }, { x: 36, y: 27 }, { x: 50, y: 27 }, { x: 64, y: 27 }, { x: 78, y: 27 },
   { x: 21, y: 56 }, { x: 39, y: 56 }, { x: 57, y: 56 }, { x: 76, y: 56 },
-  { x: 30, y: 80 }, { x: 49, y: 80 }, { x: 69, y: 80 },
+  { x: 30, y: 75 }, { x: 49, y: 75 }, { x: 69, y: 75 },
 ];
 const RESERVATION_MINUTES = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'));
 const STATUS_TRANSLATION_KEY = {
@@ -106,8 +106,8 @@ function getTablePositions(tables) {
     const fallback = sorted.length <= TABLE_SLOTS.length
       ? TABLE_SLOTS[index]
       : {
-        x: columns === 1 ? 50 : 18 + (column * 66) / (columns - 1),
-        y: rows === 1 ? 52 : 26 + (row * 55) / (rows - 1),
+        x: columns === 1 ? 50 : 24 + (column * 54) / (columns - 1),
+        y: rows === 1 ? 52 : 26 + (row * 49) / (rows - 1),
       };
     const rawX = Number(table.position_x ?? table.layout_x ?? table.x);
     const rawY = Number(table.position_y ?? table.layout_y ?? table.y);
@@ -200,17 +200,13 @@ function findAdjacentGroups(openTables, targetCapacity, positions) {
     .slice(0, 3);
 }
 
-function Chair({ angle, radius }) {
-  const radians = (angle * Math.PI) / 180;
-  const x = 50 + Math.cos(radians) * radius;
-  const y = 50 + Math.sin(radians) * radius;
-  return <span className="floor-chair" style={{ left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) rotate(${angle + 90}deg)` }} />;
-}
-
 function FloorTable({ table, position, highlighted, selected, dimmed, disabled, onSelect, preview, t }) {
   const capacity = Math.max(1, Number(table.capacity) || 1);
-  const seatCount = Math.min(8, Math.max(2, capacity));
-  const shape = 'square';
+  const shape = capacity <= 2 ? 'round' : capacity >= 6 ? 'long' : 'square';
+  const hasSideSeats = shape === 'long';
+  const remainingSeats = hasSideSeats ? capacity - 2 : capacity;
+  const topSeats = shape === 'round' ? 1 : Math.min(5, Math.ceil(remainingSeats / 2));
+  const bottomSeats = shape === 'round' ? 1 : Math.min(5, Math.floor(remainingSeats / 2));
   const status = preview ? 'available' : STATUS_CLASS[table.status] || 'available';
   const statusKey = STATUS_TRANSLATION_KEY[table.status] || 'available';
   const label = t(`reservation.floor.${statusKey}`);
@@ -219,7 +215,7 @@ function FloorTable({ table, position, highlighted, selected, dimmed, disabled, 
     <button
       type="button"
       disabled={disabled}
-      className={`floor-table ${status}${highlighted ? ' is-highlighted' : ''}${selected ? ' is-selected' : ''}${dimmed ? ' is-dimmed' : ''}`}
+      className={`floor-table shape-${shape} ${status}${highlighted ? ' is-highlighted' : ''}${selected ? ' is-selected' : ''}${dimmed ? ' is-dimmed' : ''}`}
       style={{ left: `${position.x}%`, top: `${position.y}%` }}
       onClick={() => onSelect(table)}
       aria-label={preview
@@ -230,14 +226,28 @@ function FloorTable({ table, position, highlighted, selected, dimmed, disabled, 
         ? t('reservation.floor.tableTitle', { name: tableName(table), count: capacity })
         : t('reservation.floor.tableTitleWithStatus', { name: tableName(table), count: capacity, status: label })}
     >
-      {Array.from({ length: seatCount }, (_, index) => (
-        <Chair key={index} angle={(360 / seatCount) * index - 90} radius={shape === 'long' ? 48 : 45} />
-      ))}
-      <span className={`floor-tabletop ${shape}`}>
-        <strong>{tableName(table)}</strong>
-        <small><Users size={10} /> {t('reservation.floor.seats', { count: capacity })}</small>
+      <span className="seat-row seat-top" aria-hidden="true">
+        {Array.from({ length: topSeats }, (_, index) => <i key={index} />)}
       </span>
-      <span className="floor-table-status">{preview ? t('reservation.floor.table') : label}</span>
+      <span className="table-middle-wrap">
+        {hasSideSeats && <span className="seat-side seat-left" aria-hidden="true"><i /></span>}
+        <span className={`floor-tabletop ${shape}`}>
+          <span className="table-centerpiece" aria-hidden="true" />
+          <span className="table-header">
+            <strong>{tableName(table)}</strong>
+            {!preview && <span className="status-indicator" />}
+          </span>
+          <small>
+            <Users size={11} strokeWidth={2.2} />
+            <span>{t('reservation.floor.seats', { count: capacity })}</span>
+          </small>
+        </span>
+        {hasSideSeats && <span className="seat-side seat-right" aria-hidden="true"><i /></span>}
+      </span>
+      <span className="seat-row seat-bottom" aria-hidden="true">
+        {Array.from({ length: bottomSeats }, (_, index) => <i key={index} />)}
+      </span>
+      {!preview && <span className="floor-table-status">{label}</span>}
     </button>
   );
 }
@@ -276,57 +286,64 @@ export function RestaurantFloor({
        <div className="floor-scroll">
         <svg className="floor-architecture" viewBox="0 0 1000 680" role="img" aria-label={t('reservation.floor.floorPlan')}>
           <defs>
-            <pattern id="floor-grid" width="28" height="28" patternUnits="userSpaceOnUse">
-              <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#e8e5da" strokeWidth="1" />
+            <pattern id="modern-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="1" fill="#cbd5e1" opacity="0.6" />
             </pattern>
+            <linearGradient id="glass-glow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.09" />
+              <stop offset="100%" stopColor="#f8fafc" stopOpacity="0" />
+            </linearGradient>
+            <filter id="arch-shadow" x="-10%" y="-10%" width="120%" height="120%">
+              <feDropShadow dx="0" dy="6" stdDeviation="8" floodColor="#0f172a" floodOpacity="0.07" />
+            </filter>
             <marker id="walk-arrow" markerWidth="8" markerHeight="8" refX="5" refY="4" orient="auto">
-              <path d="M0,0 L0,8 L7,4 z" fill="#a7a18f" />
+              <path d="M0,0 L0,8 L7,4 z" fill="#94a3b8" />
             </marker>
           </defs>
-          <rect x="8" y="8" width="984" height="664" rx="25" fill="#eae7dc" />
-          <rect x="22" y="22" width="956" height="636" rx="19" fill="#faf8f1" stroke="#76746a" strokeWidth="9" />
-          <rect x="39" y="39" width="922" height="602" rx="12" fill="url(#floor-grid)" stroke="#dedacd" strokeWidth="2" />
-          <rect x="132" y="18" width="735" height="13" rx="6" fill="#d6eee9" stroke="#77a89e" strokeWidth="2" />
-          {[245, 355, 465, 575, 685, 795].map((x) => <line key={x} x1={x} y1="19" x2={x} y2="30" stroke="#fff" strokeWidth="3" />)}
-          <text x="500" y="57" className="floor-zone-label" textAnchor="middle">{t('reservation.floor.glassWindows')}</text>
+          <rect x="0" y="0" width="1000" height="680" rx="20" fill="#f1f5f9" />
+          <rect x="24" y="24" width="952" height="632" rx="18" fill="#f8fafc" stroke="#cbd5e1" strokeWidth="2" />
+          <rect x="34" y="34" width="932" height="612" rx="14" fill="url(#modern-dots)" />
+          <rect x="180" y="34" width="730" height="125" fill="url(#glass-glow)" />
 
-          <g className="floor-counter">
-            <rect x="53" y="104" width="96" height="152" rx="14" />
-            <rect x="65" y="117" width="72" height="126" rx="8" />
-            <text x="101" y="169" textAnchor="middle">{t('reservation.floor.counter')}</text>
-            <text x="101" y="187" textAnchor="middle">{t('reservation.floor.cashier')}</text>
-            <path d="M93 207h16m-8-8v16" />
+          <rect x="180" y="18" width="730" height="9" rx="4.5" fill="#0ea5e9" opacity="0.75" />
+          {[255, 365, 475, 585, 695, 805].map((x) => (
+            <rect key={x} x={x - 1.5} y="16" width="3" height="13" rx="1.5" fill="#0f172a" />
+          ))}
+          <text x="545" y="48" className="arch-label-muted" textAnchor="middle">{t('reservation.floor.glassWindows')}</text>
+
+          <g className="arch-counter" filter="url(#arch-shadow)">
+            <rect x="48" y="98" width="96" height="170" rx="14" />
+            <rect x="56" y="106" width="80" height="154" rx="10" />
+            <rect x="66" y="118" width="28" height="18" rx="4" className="arch-pos-screen" />
+            <circle cx="114" cy="127" r="7" className="arch-pos-indicator" />
+            <line x1="66" y1="152" x2="124" y2="152" className="arch-counter-detail" />
+            <text x="96" y="188" className="arch-counter-title" textAnchor="middle">{t('reservation.floor.counter')}</text>
+            <text x="96" y="205" className="arch-counter-sub" textAnchor="middle">{t('reservation.floor.cashier')}</text>
           </g>
 
-          <g className="floor-restroom">
-            <rect x="865" y="83" width="91" height="78" rx="11" />
-            <text x="910" y="113" textAnchor="middle">{t('reservation.floor.restroomAbbreviation')}</text>
-            <text x="910" y="132" textAnchor="middle">{t('reservation.floor.restroom')}</text>
-            <path d="M903 145v10" />
+          <g className="arch-lounge" filter="url(#arch-shadow)">
+            <rect x="48" y="425" width="96" height="52" rx="12" />
+            <rect x="54" y="431" width="84" height="13" rx="6" />
+            <text x="96" y="494" className="arch-label-muted" textAnchor="middle">{t('reservation.floor.waitingArea')}</text>
           </g>
-          <path d="M905 169v52q0 25-26 25h-8v52" className="floor-walkway" markerEnd="url(#walk-arrow)" />
-          <text x="895" y="264" className="floor-small-label" transform="rotate(-90 895 264)" textAnchor="middle">{t('reservation.floor.walkway')}</text>
+          <text x="158" y="370" className="arch-aisle-label" transform="rotate(-90 158 370)" textAnchor="middle">{t('reservation.floor.mainWalkway')}</text>
 
-          <g className="floor-plant" transform="translate(114 346)">
-            <circle r="23" /><path d="M0 7C-20-5-13-17-3-12 0-27 10-19 8-9 22-14 21 0 7 5Z" />
+          <g className="arch-restroom" filter="url(#arch-shadow)">
+            <rect x="854" y="495" width="7" height="145" rx="3.5" className="arch-partition" />
+            <rect x="872" y="515" width="84" height="122" rx="12" className="arch-restroom-room" />
+            <text x="914" y="568" className="arch-wc-title" textAnchor="middle">{t('reservation.floor.restroomAbbreviation')}</text>
+            <text x="914" y="584" className="arch-wc-sub" textAnchor="middle">{t('reservation.floor.restroom')}</text>
+            <line x1="894" y1="596" x2="934" y2="596" className="arch-wc-detail" />
           </g>
-          <g className="floor-plant" transform="translate(885 357)">
-            <circle r="23" /><path d="M0 7C-20-5-13-17-3-12 0-27 10-19 8-9 22-14 21 0 7 5Z" />
-          </g>
-          <g className="floor-plant" transform="translate(115 543)">
-            <circle r="20" /><path d="M0 6C-17-4-11-15-2-10 1-23 9-17 7-8 19-12 18 0 6 4Z" />
-          </g>
-          <g className="floor-plant" transform="translate(884 548)">
-            <circle r="20" /><path d="M0 6C-17-4-11-15-2-10 1-23 9-17 7-8 19-12 18 0 6 4Z" />
-          </g>
-          <rect x="59" y="422" width="101" height="38" rx="14" className="floor-lounge" />
-          <text x="110" y="480" className="floor-small-label" textAnchor="middle">{t('reservation.floor.waitingArea')}</text>
-          <text x="49" y="315" className="floor-zone-label" transform="rotate(-90 49 315)" textAnchor="middle">{t('reservation.floor.mainWalkway')}</text>
+          <path d="M845 488H895V512" className="arch-wc-walkway" />
 
-          <path d="M417 657A83 83 0 0 1 500 574M583 657A83 83 0 0 0 500 574" className="floor-door" />
-          <path d="M500 648v-45" className="floor-walkway" markerEnd="url(#walk-arrow)" />
-          <text x="500" y="631" className="floor-small-label" textAnchor="middle">{t('reservation.floor.entrance')}</text>
-          <text x="500" y="670" className="floor-zone-label" textAnchor="middle">{t('reservation.floor.entrance')}</text>
+          <g className="arch-entrance">
+            <line x1="435" y1="656" x2="565" y2="656" />
+            <path d="M445 656A55 55 0 0 1 500 601" />
+            <path d="M555 656A55 55 0 0 0 500 601" />
+            <rect x="444" y="644" width="112" height="22" rx="11" />
+            <text x="500" y="658" className="arch-entrance-text" textAnchor="middle">{t('reservation.floor.entrance')}</text>
+          </g>
         </svg>
 
         {loading ? (

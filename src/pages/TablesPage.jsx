@@ -1,7 +1,7 @@
 // src/pages/TablesPage.jsx
 //
 import { useEffect, useState } from 'react';
-import { Plus, Pencil, Trash2, Users, Loader2, CheckCircle2, Phone, CalendarClock, UserRound, UtensilsCrossed, MoveRight } from 'lucide-react';
+import { Plus, Pencil, Archive, Users, Loader2, CheckCircle2, Phone, CalendarClock, UserRound, UtensilsCrossed, MoveRight } from 'lucide-react';
 import Layout from '../components/Layout';
 import Modal from '../components/Modal';
 import Alert from '../components/Alert';
@@ -349,11 +349,13 @@ export default function TablesPage() {
   }
 
   async function handleDelete(table) {
-    if (!confirm(`Xoá bàn ${table.table_number}?`)) return;
+    if (!confirm(`Ngừng sử dụng bàn ${table.table_number}? Bàn sẽ bị ẩn khỏi sơ đồ, hóa đơn lịch sử vẫn được giữ.`)) return;
     try {
-      await tablesApi.remove(table.id);
+      const response = await tablesApi.remove(table.id);
       await loadTables();
+      setSuccess(response.data.message);
     } catch (err) {
+      setSuccess('');
       setError(getErrorMessage(err));
     }
   }
@@ -385,22 +387,8 @@ export default function TablesPage() {
       {success && <div className="mb-4"><Alert type="success">{success}</Alert></div>}
       {canOperateTables && <ReadyItemsPanel />}
 
-      <div className="reservation-page reservation-floor-only">
-        <RestaurantFloor
-          tables={tables}
-          matches={[]}
-          selectedTables={selectedTable ? [selectedTable] : []}
-          searched={false}
-          loading={loading}
-          error={!loading && tables.length === 0 ? error : ''}
-          interactive
-          showPanelToggle={false}
-          onSelect={setSelectedTable}
-        />
-      </div>
-
       {canOperateTables && (
-        <section className="mt-10">
+        <section className="mt-8 mb-10">
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="font-display text-xl font-semibold text-ink">Đặt bàn sắp tới</h2>
@@ -514,6 +502,20 @@ export default function TablesPage() {
         </section>
       )}
 
+      <div className="reservation-page reservation-floor-only">
+        <RestaurantFloor
+          tables={tables}
+          matches={[]}
+          selectedTables={selectedTable ? [selectedTable] : []}
+          searched={false}
+          loading={loading}
+          error={!loading && tables.length === 0 ? error : ''}
+          interactive
+          showPanelToggle={false}
+          onSelect={setSelectedTable}
+        />
+      </div>
+
       {selectedTable && (
         <Modal title={`Bàn ${selectedTable.table_number}`} onClose={() => setSelectedTable(null)} widthClass="max-w-sm">
           <div className="space-y-4">
@@ -549,8 +551,8 @@ export default function TablesPage() {
                   }}
                   className="btn-secondary w-full text-clay-600"
                 >
-                  <Trash2 size={15} />
-                  Xoá bàn
+                  <Archive size={15} />
+                  Ngừng sử dụng
                 </button>
               </div>
             )}

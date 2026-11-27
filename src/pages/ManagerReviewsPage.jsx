@@ -113,7 +113,7 @@ export default function ManagerReviewsPage() {
         <p className="text-sm font-medium uppercase tracking-wide text-basil-700">Khu vực quản lý</p>
         <h1 className="mt-1 font-display text-2xl font-semibold text-ink">Quản lý đánh giá</h1>
         <p className="mt-1 text-sm text-slate-500">
-          Xem đánh giá của khách hàng và gửi hoặc chỉnh sửa phản hồi của nhà hàng.
+          Xem đánh giá của khách hàng và gửi hoặc chỉnh sửa phản hồi của quán ăn.
         </p>
       </header>
 
@@ -214,7 +214,7 @@ export default function ManagerReviewsPage() {
 
                   <div className="mt-4 rounded-xl bg-slate-50 p-4">
                     <label htmlFor={`reply-${review.id}`} className="text-sm font-semibold text-ink">
-                      Phản hồi của nhà hàng
+                      Phản hồi của quán ăn
                     </label>
                     <textarea
                       id={`reply-${review.id}`}
