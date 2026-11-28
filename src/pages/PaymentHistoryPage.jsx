@@ -71,7 +71,7 @@ function PaymentHistoryDetail({ billId, onClose }) {
             <div>
               <dt className="text-slate-500">Người xác nhận</dt>
               <dd className="mt-0.5 font-medium text-ink">
-                {bill.cashier_name || (bill.payment_method === 'online' ? 'SePay tự động' : 'Chưa ghi nhận')}
+                {bill.cashier_name || (bill.payment_method === 'online' ? 'SePay (tự động)' : 'Chưa ghi nhận')}
               </dd>
             </div>
             <div>
@@ -273,7 +273,7 @@ export default function PaymentHistoryPage() {
                 <td className="px-4 py-3 text-right font-medium text-ink">{money(bill.collected_amount)}</td>
                 <td className="px-4 py-3 text-slate-600">{PAYMENT_LABELS[bill.payment_method] || '—'}</td>
                 <td className="px-4 py-3 text-slate-600">
-                  {bill.cashier_name || (bill.payment_method === 'online' ? 'SePay tự động' : 'Chưa ghi nhận')}
+                  {bill.cashier_name || (bill.payment_method === 'online' ? 'SePay (tự động)' : 'Chưa ghi nhận')}
                 </td>
                 <td className="px-4 py-3 text-right">
                   <button

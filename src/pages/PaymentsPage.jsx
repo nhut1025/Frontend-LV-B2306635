@@ -68,6 +68,7 @@ function PaymentModal({ billId, onClose, onPaid }) {
     setChoosingMethod(true);
     setError('');
     setQrLoading(next === 'online');
+    setQr(null);
     try {
       const res = await billsApi.requestPayment(billId, next);
       setMethod(next);
@@ -76,11 +77,18 @@ function PaymentModal({ billId, onClose, onPaid }) {
         bill: { ...current.bill, payment_method: next, payment_code: res.data.payment_code },
         summary: res.data.summary,
       }));
-      setQr(res.data.qr_url ? {
-        amount: res.data.summary.amount_due,
-        payment_code: res.data.payment_code,
-        qr_url: res.data.qr_url,
-      } : null);
+      if (next === 'online') {
+        let qrUrl = res.data.qr_url;
+        if (!qrUrl) {
+          const qrRes = await billsApi.paymentQr(billId);
+          qrUrl = qrRes.data.qr_url;
+        }
+        setQr(qrUrl ? {
+          amount: res.data.summary.amount_due,
+          payment_code: res.data.payment_code,
+          qr_url: qrUrl,
+        } : null);
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -128,6 +136,31 @@ function PaymentModal({ billId, onClose, onPaid }) {
   const refundAmount = summary
     ? Math.max(0, Number(summary.deposit_amount) - Number(summary.subtotal))
     : 0;
+
+  useEffect(() => {
+    if (!billId || method !== 'online' || !isOpen) return undefined;
+    let active = true;
+    let checking = false;
+    const checkPaymentStatus = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        const res = await billsApi.paymentSummary(billId);
+        if (active && res.data.bill.status !== 'mo') {
+          onPaid(`Bill bàn ${bill.table_number} đã được xác nhận thanh toán qua SePay.`);
+        }
+      } catch (err) {
+        if (active) setError(getErrorMessage(err));
+      } finally {
+        checking = false;
+      }
+    };
+    const intervalId = setInterval(checkPaymentStatus, 5000);
+    return () => {
+      active = false;
+      clearInterval(intervalId);
+    };
+  }, [billId, bill?.table_number, isOpen, method, onPaid]);
 
   return (
     <Modal title={bill ? `Thanh toán — Bàn ${bill.table_number}` : 'Thanh toán'} onClose={onClose} widthClass="max-w-lg">
@@ -368,11 +401,11 @@ export default function PaymentsPage() {
     setSelectedBillId(billId);
   }
 
-  function handlePaid(message) {
+  const handlePaid = useCallback((message) => {
     setSelectedBillId(null);
     setNotice(message);
     loadBills();
-  }
+  }, [loadBills]);
 
   const readyBills = bills.filter((b) => b.unserved_count === 0);
   const waitingBills = bills.filter((b) => b.unserved_count > 0);

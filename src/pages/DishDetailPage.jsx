@@ -181,8 +181,15 @@ export default function DishDetailPage() {
             {reviews.reviews.length > 0 && (
               <div className="mt-4 space-y-3">
                 {reviews.reviews.map((review) => (
-                  <article key={review.feedback_id} className="rounded-xl border border-slate-200 p-4">
+                  <article key={review.feedback_id} className={`rounded-xl border p-4 ${
+                    review.is_mine ? 'border-basil-300 bg-basil-50/30' : 'border-slate-200'
+                  }`}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
+                      {review.is_mine && (
+                        <span className="rounded-full bg-basil-100 px-2 py-0.5 text-xs font-medium text-basil-700">
+                          {t('dishDetail.yourReview')}
+                        </span>
+                      )}
                       <time className="text-xs text-slate-400" dateTime={review.created_at}>
                         {formatDate(review.created_at, locale)}
                       </time>

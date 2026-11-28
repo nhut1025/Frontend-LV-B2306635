@@ -6,6 +6,7 @@ import { billsApi } from '../api/bills';
 import { getErrorMessage } from '../api/client';
 import { useCustomerTranslation } from '../i18n/useCustomerTranslation';
 import { formatDate } from '../i18n/formatters';
+import { useAuth } from '../context/AuthContext';
 
 function RatingStars({ value, size = 18, t, locale }) {
   const roundedRating = Math.round(Number(value) || 0);
@@ -49,7 +50,9 @@ function CategoryScore({ label, value, count, t, locale }) {
 
 export default function RestaurantReviewsPage() {
   const { t, locale } = useCustomerTranslation();
+  const { user } = useAuth();
   const [ratingFilter, setRatingFilter] = useState('all');
+  const [scopeFilter, setScopeFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -61,7 +64,11 @@ export default function RestaurantReviewsPage() {
       setLoading(true);
       setError('');
       try {
-        const response = await billsApi.listRestaurantReviews({ rating: ratingFilter, page });
+        const response = await billsApi.listRestaurantReviews({
+          rating: ratingFilter,
+          scope: scopeFilter,
+          page,
+        });
         if (active) setData(response.data);
       } catch (err) {
         if (active) setError(getErrorMessage(err));
@@ -71,7 +78,7 @@ export default function RestaurantReviewsPage() {
     }
     loadReviews();
     return () => { active = false; };
-  }, [ratingFilter, page]);
+  }, [ratingFilter, scopeFilter, page]);
 
   const summary = data?.summary;
   const totalPages = data?.total_pages || 0;
@@ -81,6 +88,12 @@ export default function RestaurantReviewsPage() {
     { value: '4', label: t('reviews.filterStars', { count: 4 }) },
     { value: '3', label: t('reviews.filterStars', { count: 3 }) },
     { value: '2', label: t('reviews.filterOneTwo') },
+  ];
+  const scopeFilters = [
+    { value: 'all', label: t('reviews.filterAll') },
+    { value: 'mine', label: t('reviews.filterMine') },
+    { value: 'replied', label: t('reviews.filterReplied') },
+    { value: 'mine_replied', label: t('reviews.filterMineReplied') },
   ];
   const categoryLabels = [
     { key: 'food_rating', label: t('reviews.food') },
@@ -155,6 +168,29 @@ export default function RestaurantReviewsPage() {
             ))}
           </div>
         </div>
+        {user?.role === 'customer' && (
+          <div className="mb-4 flex flex-wrap items-center gap-2" aria-label={t('reviews.filterScopeLabel')}>
+            <span className="text-sm font-medium text-slate-600">{t('reviews.filterScope')}:</span>
+            {scopeFilters.map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                aria-pressed={scopeFilter === filter.value}
+                onClick={() => {
+                  setPage(1);
+                  setScopeFilter(filter.value);
+                }}
+                className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${
+                  scopeFilter === filter.value
+                    ? 'border-basil-600 bg-basil-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-basil-300'
+                }`}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+        )}
 
         {loading && (
           <div className="flex justify-center py-12">
@@ -173,10 +209,15 @@ export default function RestaurantReviewsPage() {
           <>
             <div className="space-y-3">
               {data.reviews.map((review) => (
-                <article key={review.id} className="card">
+                <article key={review.id} className={`card ${review.is_mine ? 'ring-1 ring-basil-300' : ''}`}>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="font-medium text-ink">{review.reviewer_name || t('reviews.customer')}</p>
+                      {review.is_mine && (
+                        <span className="mt-1 inline-block rounded-full bg-basil-50 px-2 py-0.5 text-xs font-medium text-basil-700">
+                          {t('reviews.yourReview')}
+                        </span>
+                      )}
                       <p className="mt-1 text-xs text-slate-500">
                         {t('reviews.paidBill')}
                       </p>

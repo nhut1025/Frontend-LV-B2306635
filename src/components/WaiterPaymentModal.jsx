@@ -21,17 +21,23 @@ export default function WaiterPaymentModal({ table, bill, items, onClose }) {
   const [method, setMethod] = useState(bill.payment_method || '');
   const [request, setRequest] = useState(() => readSavedRequest(bill.id));
   const [sending, setSending] = useState(false);
+  const [qrLoading, setQrLoading] = useState(false);
   const [error, setError] = useState('');
   const subtotal = items.reduce((sum, item) => sum + Number(item.unit_price) * item.quantity, 0);
   const unservedCount = items.filter((item) => item.status !== 'da_phuc_vu').length;
   const waitingForCashier = Boolean(bill.payment_method || request);
 
   useEffect(() => {
-    if (request?.payment_method !== bill.payment_method) setRequest(null);
+    if (
+      bill.payment_method
+      && request
+      && request.payment_method !== bill.payment_method
+    ) setRequest(null);
   }, [bill.payment_method, request?.payment_method]);
 
   async function chooseMethod(paymentMethod) {
     setSending(true);
+    setQrLoading(paymentMethod === 'online');
     setError('');
     try {
       const res = await billsApi.requestPayment(bill.id, paymentMethod);
@@ -42,6 +48,7 @@ export default function WaiterPaymentModal({ table, bill, items, onClose }) {
       setError(getErrorMessage(err));
     } finally {
       setSending(false);
+      setQrLoading(false);
     }
   }
 
@@ -119,7 +126,11 @@ export default function WaiterPaymentModal({ table, bill, items, onClose }) {
 
         {request && (
           <div className="space-y-3 border-t border-slate-200 pt-4">
-            {request.qr_url ? (
+            {qrLoading ? (
+              <div className="flex justify-center py-6">
+                <Loader2 className="animate-spin text-slate-400" size={22} />
+              </div>
+            ) : request.qr_url ? (
               <div className="space-y-2 text-center">
                 <img src={request.qr_url} alt="Mã QR thanh toán" className="mx-auto h-56 w-56 border border-slate-200 bg-white" />
                 <p className="text-sm text-slate-600">
@@ -134,7 +145,7 @@ export default function WaiterPaymentModal({ table, bill, items, onClose }) {
               </div>
             )}
             <div className="rounded-xl border border-saffron-200 bg-saffron-50 px-3.5 py-3 text-sm text-saffron-800">
-              Đã gửi yêu cầu cho thu ngân. Chỉ cho khách rời đi sau khi thu ngân xác nhận đã nhận tiền.
+              Đã gửi yêu cầu cho thu ngân.
             </div>
           </div>
         )}

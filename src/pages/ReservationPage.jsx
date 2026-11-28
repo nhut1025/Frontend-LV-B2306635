@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ArrowRight, CalendarDays, Check, CheckCircle2, ChevronDown,
+  ArrowRight, CalendarDays, Check, CheckCircle2,
   Clock3, Eye, Loader2, MapPin, Minus, Plus, Search, ShieldCheck,
   PanelRightClose, PanelRightOpen, ShoppingBag, Users, Utensils, UtensilsCrossed, X,
 } from 'lucide-react';
 import Alert from '../components/Alert';
+import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { dishesApi } from '../api/dishes';
 import { reservationsApi } from '../api/reservations';
@@ -72,6 +73,15 @@ function countdownText(totalSeconds) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+function normalizeDishSearch(value) {
+  return String(value || '')
+    .toLocaleLowerCase('vi')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
 }
 
 function isWithinReservationHours(time, openTime, closeTime) {
@@ -421,7 +431,7 @@ export default function ReservationPage({ embedded = false, tables = [], loading
   const [profilePhoneError, setProfilePhoneError] = useState('');
   const [panelVisible, setPanelVisible] = useState(true);
   const [showDishMenu, setShowDishMenu] = useState(false);
-  const [showAllDishes, setShowAllDishes] = useState(false);
+  const [dishSearch, setDishSearch] = useState('');
   const [reservationRules, setReservationRules] = useState({
     reservation_open_time: '07:00',
     reservation_close_time: '21:00',
@@ -540,24 +550,33 @@ export default function ReservationPage({ embedded = false, tables = [], loading
   }, [hold]);
 
   useEffect(() => {
-    if (!hold || confirmed || remainingSeconds === 0) return undefined;
-    const intervalId = setInterval(async () => {
+    if (!hold || confirmed) return undefined;
+    const checkReservationStatus = async () => {
+      if (expiryRef.current && Date.now() >= expiryRef.current) return;
       try {
         const res = await reservationsApi.getById(hold.reservation_id);
-        if (res.data.reservation.status === 'da_dat') setConfirmed(true);
+        if (['da_dat', 'hoan_thanh'].includes(res.data.reservation.status)) setConfirmed(true);
       } catch {
         // Polling errors are transient; the user can still complete the deposit flow.
       }
-    }, 5000);
+    };
+    const intervalId = setInterval(checkReservationStatus, 5000);
+    checkReservationStatus();
     return () => clearInterval(intervalId);
-  }, [hold, confirmed, remainingSeconds]);
+  }, [hold, confirmed]);
 
   const selectedDishCount = Object.values(dishSelections).reduce((sum, item) => sum + item.quantity, 0);
   const selectedDishTotal = dishes.reduce((sum, dish) => {
     const selection = dishSelections[dish.id];
     return sum + (selection ? Number(dish.price) * selection.quantity : 0);
   }, 0);
-  const visibleDishes = showAllDishes ? dishes : dishes.slice(0, 4);
+  const filteredDishes = useMemo(() => {
+    const query = normalizeDishSearch(dishSearch);
+    if (!query) return dishes;
+    return dishes.filter((dish) => normalizeDishSearch(
+      `${dish.name} ${dish.category || ''} ${dish.description || ''}`
+    ).includes(query));
+  }, [dishSearch, dishes]);
   const searched = suggestions.length > 0 || Boolean(form.party_size && error && !hold);
   const [reservationHour, reservationMinute] = form.reservation_time.split(':');
   const sameDayReservation = form.reservation_date === today;
@@ -957,83 +976,22 @@ export default function ReservationPage({ embedded = false, tables = [], loading
                 </div>
 
                 <section className="preorder-section">
-                  <button type="button" className="preorder-toggle" onClick={() => setShowDishMenu((visible) => !visible)} aria-expanded={showDishMenu}>
+                  <button
+                    type="button"
+                    className="preorder-toggle"
+                    onClick={() => setShowDishMenu(true)}
+                    aria-haspopup="dialog"
+                  >
                     <span className="preorder-toggle-icon"><UtensilsCrossed size={16} /></span>
                     <span className="preorder-toggle-copy"><strong>{t('reservation.preorder')}</strong><small>{t('reservation.optionalCallConfirm')}</small></span>
-                    {selectedDishCount > 0 && <span className="preorder-count">{selectedDishCount}</span>}
-                    <ChevronDown size={16} className={`preorder-chevron${showDishMenu ? ' open' : ''}`} />
+                    {selectedDishCount > 0 && (
+                      <span className="preorder-trigger-summary">
+                        <span className="preorder-count">{selectedDishCount}</span>
+                        <strong>{formatCurrency(selectedDishTotal, locale)}</strong>
+                      </span>
+                    )}
+                    <ArrowRight size={17} className="preorder-trigger-arrow" />
                   </button>
-
-                  {showDishMenu && (
-                    <div className="preorder-menu">
-                      <p className="preorder-disclaimer">{t('reservation.preorderDisclaimer')}</p>
-                      {dishesLoading ? (
-                        <div className="preorder-loading"><Loader2 size={17} className="animate-spin" />{t('reservation.loadingMenu')}</div>
-                      ) : dishesError ? (
-                        <Alert type="error">{dishesError}</Alert>
-                      ) : dishes.length === 0 ? (
-                        <p className="preorder-empty">{t('reservation.noAvailableDishes')}</p>
-                      ) : (
-                        <>
-                          <div className="preorder-dish-list">
-                            {visibleDishes.map((dish) => {
-                              const selection = dishSelections[dish.id];
-                              return (
-                                <article key={dish.id} className={`preorder-dish${selection ? ' selected' : ''}`}>
-                                  <button type="button" className="preorder-dish-main" onClick={() => toggleDish(dish.id)} aria-pressed={Boolean(selection)}>
-                                    {dish.image_url ? (
-                                      <img className="preorder-dish-image" src={dish.image_url} alt="" />
-                                    ) : (
-                                      <span className="preorder-dish-placeholder"><Utensils size={17} /></span>
-                                    )}
-                                    <span className="preorder-dish-info">
-                                      <strong>{dish.name}</strong>
-                                      {dish.description && <small>{dish.description}</small>}
-                                      <b>{formatCurrency(dish.price, locale)}</b>
-                                    </span>
-                                    <span className={`preorder-check${selection ? ' checked' : ''}`}>{selection && <Check size={13} />}</span>
-                                  </button>
-                                  {selection && (
-                                    <div className="preorder-customize">
-                                      <div className="preorder-quantity">
-                                        <button type="button" onClick={() => updateDish(dish.id, 'quantity', selection.quantity - 1)} disabled={selection.quantity <= 1} aria-label={t('reservation.decreaseQuantity', { name: dish.name })}><Minus size={12} /></button>
-                                        <span>{selection.quantity}</span>
-                                        <button type="button" onClick={() => updateDish(dish.id, 'quantity', selection.quantity + 1)} aria-label={t('reservation.increaseQuantity', { name: dish.name })}><Plus size={12} /></button>
-                                      </div>
-                                      <input
-                                        type="text"
-                                        value={selection.note}
-                                        onChange={(event) => updateDish(dish.id, 'note', event.target.value)}
-                                        placeholder={t('reservation.dishNotePlaceholder')}
-                                        aria-label={t('reservation.dishNoteLabel', { name: dish.name })}
-                                      />
-                                    </div>
-                                  )}
-                                </article>
-                              );
-                            })}
-                          </div>
-                          {dishes.length > 4 && (
-                            <button type="button" className="preorder-show-more" onClick={() => setShowAllDishes((visible) => !visible)}>
-                              {showAllDishes ? t('reservation.collapseMenu') : t('reservation.viewAllDishes', { count: dishes.length })}
-                            </button>
-                          )}
-                          {selectedDishCount > 0 && (
-                            <>
-                              <div className="preorder-total">
-                                <span><ShoppingBag size={14} /> {t('reservation.selectedDishes', { count: selectedDishCount })}</span>
-                                <strong>{formatCurrency(selectedDishTotal, locale)}</strong>
-                              </div>
-                              <div className="preorder-total">
-                                <span>{t('reservation.depositHalf')}</span>
-                                <strong>{formatCurrency(Math.round(selectedDishTotal / 2), locale)}</strong>
-                              </div>
-                            </>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
                 </section>
 
                 <button
@@ -1099,6 +1057,110 @@ export default function ReservationPage({ embedded = false, tables = [], loading
           </aside>
         )}
       </main>
+
+      {showDishMenu && (
+        <Modal
+          title={t('reservation.preorder')}
+          onClose={() => setShowDishMenu(false)}
+          widthClass="max-w-6xl"
+        >
+          <div className="preorder-picker">
+            <p className="preorder-disclaimer">{t('reservation.preorderDisclaimer')}</p>
+            {dishesLoading ? (
+              <div className="preorder-loading"><Loader2 size={20} className="animate-spin" />{t('reservation.loadingMenu')}</div>
+            ) : dishesError ? (
+              <Alert type="error">{dishesError}</Alert>
+            ) : dishes.length === 0 ? (
+              <p className="preorder-empty">{t('reservation.noAvailableDishes')}</p>
+            ) : (
+              <>
+                <div className="preorder-picker-toolbar">
+                  <label className="preorder-search">
+                    <Search size={18} aria-hidden="true" />
+                    <input
+                      type="search"
+                      value={dishSearch}
+                      onChange={(event) => setDishSearch(event.target.value)}
+                      placeholder={t('dishes.searchPlaceholder')}
+                      aria-label={t('dishes.searchLabel')}
+                      autoComplete="off"
+                    />
+                    {dishSearch && (
+                      <button type="button" onClick={() => setDishSearch('')} aria-label={t('reservation.clearDishSearch')}>
+                        <X size={16} />
+                      </button>
+                    )}
+                  </label>
+                  <span className="preorder-picker-count">{t('reservation.availableDishCount', { count: filteredDishes.length })}</span>
+                </div>
+                <div className="preorder-dish-list preorder-picker-grid">
+                  {filteredDishes.length === 0 ? (
+                    <p className="preorder-empty">{t('reservation.noMatchingDishes')}</p>
+                  ) : filteredDishes.map((dish) => {
+                    const selection = dishSelections[dish.id];
+                    return (
+                      <article key={dish.id} className={`preorder-dish${selection ? ' selected' : ''}`}>
+                        <button
+                          type="button"
+                          className="preorder-dish-main"
+                          onClick={() => toggleDish(dish.id)}
+                          aria-pressed={Boolean(selection)}
+                        >
+                          {dish.image_url ? (
+                            <img className="preorder-dish-image" src={dish.image_url} alt={dish.name} />
+                          ) : (
+                            <span className="preorder-dish-placeholder"><Utensils size={22} /></span>
+                          )}
+                          <span className="preorder-dish-info">
+                            <strong>{dish.name}</strong>
+                            {dish.description && <small>{dish.description}</small>}
+                            <b>{formatCurrency(dish.price, locale)}</b>
+                          </span>
+                          <span className={`preorder-check${selection ? ' checked' : ''}`}>{selection && <Check size={15} />}</span>
+                        </button>
+                        {selection && (
+                          <div className="preorder-customize">
+                            <div className="preorder-quantity">
+                              <button type="button" onClick={() => updateDish(dish.id, 'quantity', selection.quantity - 1)} disabled={selection.quantity <= 1} aria-label={t('reservation.decreaseQuantity', { name: dish.name })}><Minus size={14} /></button>
+                              <span>{selection.quantity}</span>
+                              <button type="button" onClick={() => updateDish(dish.id, 'quantity', selection.quantity + 1)} aria-label={t('reservation.increaseQuantity', { name: dish.name })}><Plus size={14} /></button>
+                            </div>
+                            <input
+                              type="text"
+                              value={selection.note}
+                              onChange={(event) => updateDish(dish.id, 'note', event.target.value)}
+                              placeholder={t('reservation.dishNotePlaceholder')}
+                              aria-label={t('reservation.dishNoteLabel', { name: dish.name })}
+                            />
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
+            {selectedDishCount > 0 && (
+              <div className="preorder-modal-totals">
+                <div className="preorder-total">
+                  <span><ShoppingBag size={16} /> {t('reservation.selectedDishes', { count: selectedDishCount })}</span>
+                  <strong>{formatCurrency(selectedDishTotal, locale)}</strong>
+                </div>
+                <div className="preorder-total">
+                  <span>{t('reservation.depositHalf')}</span>
+                  <strong>{formatCurrency(Math.round(selectedDishTotal / 2), locale)}</strong>
+                </div>
+              </div>
+            )}
+            <div className="preorder-modal-footer">
+              <button type="button" className="btn-primary justify-center" onClick={() => setShowDishMenu(false)}>
+                {t('reservation.preorderDone')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

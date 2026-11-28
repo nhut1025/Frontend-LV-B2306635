@@ -747,7 +747,7 @@ export default function TablesPage() {
               .join(' + ')}`
             : `Bàn ${billTable.table_number}`}`}
           onClose={() => setBillTable(null)}
-          widthClass="max-w-md"
+            widthClass="max-w-4xl"
         >
           <BillPanel tableId={billTable.id} canEdit={canOperateTables} />
         </Modal>
