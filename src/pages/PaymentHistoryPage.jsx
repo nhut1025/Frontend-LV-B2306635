@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, Loader2, Receipt, Search } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Loader2, Receipt, Search } from 'lucide-react';
 import Layout from '../components/Layout';
 import Modal from '../components/Modal';
 import Alert from '../components/Alert';
@@ -234,13 +234,6 @@ export default function PaymentHistoryPage() {
       </form>
 
       {error && <Alert type="error">{error}</Alert>}
-      <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        <CreditCard size={17} className="mt-0.5 shrink-0" />
-        <p>
-          Lịch sử này ghi nhận thanh toán theo bill. Mã tham chiếu riêng của giao dịch ngân hàng/SePay hiện chưa được lưu.
-        </p>
-      </div>
-
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
         <table className="w-full min-w-[960px] text-sm">
           <thead className="bg-slate-50 text-left text-xs font-medium text-slate-500">
