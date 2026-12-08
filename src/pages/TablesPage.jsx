@@ -16,6 +16,7 @@ import { reservationsApi } from '../api/reservations';
 import { settingsApi } from '../api/settings';
 import { createSocket } from '../api/socket';
 import { getErrorMessage } from '../api/client';
+import { getSmallestAdequateTables } from '../utils/tableCapacity';
 
 const STATUS_CONFIG = {
   trong: { label: 'Trống', border: 'border-basil-500', text: 'text-basil-700', dot: 'bg-basil-500' },
@@ -70,6 +71,28 @@ export default function TablesPage() {
       .map((tableId) => tableId.trim())
       .includes(String(selectedTable.id))
   );
+  const currentTransferTableIds = transferTarget?.type === 'reservation'
+    ? new Set(transferTarget.tableIds)
+    : new Set();
+  const currentTransferTables = transferTarget?.type === 'reservation'
+    ? tables.filter((table) => currentTransferTableIds.has(Number(table.id)))
+    : [];
+  const freeTransferTables = transferTarget?.type === 'reservation'
+    ? tables.filter((table) => table.status === 'trong' && !currentTransferTableIds.has(Number(table.id)))
+    : [];
+  const bestFitTransferTables = transferTarget?.type === 'reservation'
+    ? getSmallestAdequateTables(freeTransferTables, transferTarget.partySize)
+    : [];
+  const transferTableOptions = transferTarget?.type === 'reservation'
+    ? bestFitTransferTables.length > 0
+      ? [
+        ...currentTransferTables.filter((table) => (
+          Number(table.capacity) === Number(bestFitTransferTables[0].capacity)
+        )),
+        ...bestFitTransferTables,
+      ]
+      : [...currentTransferTables, ...freeTransferTables]
+    : [];
 
   async function loadTables() {
     setLoading(true);
@@ -259,6 +282,10 @@ export default function TablesPage() {
 
   function toggleTransferTable(tableId) {
     const id = Number(tableId);
+    if (bestFitTransferTables.length > 0) {
+      setTransferTableIds([id]);
+      return;
+    }
     setTransferTableIds((ids) => (
       ids.includes(id) ? ids.filter((selectedId) => selectedId !== id) : [...ids, id]
     ));
@@ -614,33 +641,30 @@ export default function TablesPage() {
                 ? `Bàn hiện tại: ${tables
                   .filter((table) => transferTarget.tableIds.includes(Number(table.id)))
                   .map((table) => table.table_number)
-                  .join(' + ')}. Chọn đầy đủ nhóm bàn đích, tổng sức chứa phải ít nhất ${transferTarget.partySize} khách.`
+                  .join(' + ')}. Ưu tiên bàn nhỏ nhất đủ chỗ cho ${transferTarget.partySize} khách; nếu không có bàn đơn phù hợp, có thể ghép bàn.`
                 : 'Chọn một bàn trống để chuyển khách. Nhân viên chịu trách nhiệm xác nhận sức chứa phù hợp.'}
             </p>
 
             {transferTarget.type === 'reservation' ? (
               <div className="max-h-64 space-y-2 overflow-y-auto">
-                {tables
-                  .filter((table) => (
-                    table.status === 'trong' || transferTarget.tableIds.includes(Number(table.id))
-                  ))
-                  .map((table) => (
-                    <label key={table.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5">
-                      <input
-                        type="checkbox"
-                        checked={transferTableIds.includes(Number(table.id))}
-                        onChange={() => toggleTransferTable(table.id)}
-                        className="h-4 w-4 accent-emerald-700"
-                      />
-                      <span className="flex-1 text-sm font-medium text-ink">
-                        Bàn {table.table_number}
-                        {transferTarget.tableIds.includes(Number(table.id)) && (
-                          <span className="ml-2 text-xs font-normal text-slate-500">bàn hiện tại</span>
-                        )}
-                      </span>
-                      <span className="text-xs text-slate-500">{table.capacity} chỗ</span>
-                    </label>
-                  ))}
+                {transferTableOptions.map((table) => (
+                  <label key={table.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 px-3 py-2.5">
+                    <input
+                      type={bestFitTransferTables.length > 0 ? 'radio' : 'checkbox'}
+                      name={bestFitTransferTables.length > 0 ? 'reservation-transfer-table' : undefined}
+                      checked={transferTableIds.includes(Number(table.id))}
+                      onChange={() => toggleTransferTable(table.id)}
+                      className="h-4 w-4 accent-emerald-700"
+                    />
+                    <span className="flex-1 text-sm font-medium text-ink">
+                      Bàn {table.table_number}
+                      {transferTarget.tableIds.includes(Number(table.id)) && (
+                        <span className="ml-2 text-xs font-normal text-slate-500">bàn hiện tại</span>
+                      )}
+                    </span>
+                    <span className="text-xs text-slate-500">{table.capacity} chỗ</span>
+                  </label>
+                ))}
               </div>
             ) : (
               <label className="block">

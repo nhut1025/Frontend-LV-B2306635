@@ -455,6 +455,24 @@
 .preorder-disclaimer { margin: 0 0 11px; padding: 10px 12px; border-radius: 9px; background: #f3f6ef; color: #718071; font-size: 12px; line-height: 1.5; }
 .preorder-loading { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 55px; color: #758279; font-size: 9px; }
 .preorder-empty { padding: 10px; color: #7d897f; font-size: 9px; text-align: center; }
+.preorder-recommendations { display: grid; gap: 8px; padding: 11px; border: 1px solid #e4ece2; border-radius: 12px; background: #fbfdf9; }
+.preorder-recommendations-title { display: flex; align-items: center; gap: 7px; margin: 0; color: #385e41; font-size: 14px; font-weight: 700; }
+.preorder-suggestion-groups { display: grid; max-height: 250px; gap: 12px; overflow-y: auto; }
+.preorder-suggestion-heading { margin: 0 0 6px; color: #68796a; font-size: 11px; font-weight: 700; }
+.preorder-suggestion-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 7px; }
+.preorder-suggestion { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 7px; border: 1px solid #e8eee6; border-radius: 10px; background: #fff; }
+.preorder-suggestion > img,
+.preorder-suggestion-placeholder { display: grid; width: 43px; height: 43px; flex: 0 0 auto; place-items: center; border-radius: 8px; background: #f2eee4; color: #839079; object-fit: cover; }
+.preorder-suggestion-info { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.preorder-suggestion-info small { overflow: hidden; color: #6b856e; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.preorder-suggestion-info strong { overflow: hidden; color: #35463b; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.preorder-suggestion-info b { color: #52785b; font-size: 10px; }
+.preorder-suggestion > button { flex: 0 0 auto; padding: 6px 8px; border: 1px solid #cfe0cf; border-radius: 7px; background: #f3f8f2; color: #477b55; cursor: pointer; font-size: 10px; font-weight: 650; }
+.preorder-suggestion > button:disabled { border-color: #e4e9e2; background: #f5f6f4; color: #879087; cursor: default; }
+.preorder-suggestion-empty { margin: 0; color: #7d897f; font-size: 11px; }
+.preorder-category-filters { display: flex; gap: 7px; overflow-x: auto; padding: 1px 1px 4px; }
+.preorder-category-filters button { flex: 0 0 auto; padding: 7px 11px; border: 1px solid #e1e8df; border-radius: 999px; background: #fff; color: #657369; cursor: pointer; font-size: 11px; }
+.preorder-category-filters button.active { border-color: #7fa888; background: #edf5ed; color: #365f40; font-weight: 700; }
 .preorder-search { position: relative; display: flex; height: 43px; align-items: center; gap: 9px; margin-bottom: 10px; padding: 0 11px; border: 1px solid #dfe7df; border-radius: 10px; background: #fff; color: #7b8b7d; }
 .preorder-search:focus-within { border-color: #83ae91; box-shadow: 0 0 0 3px rgba(60, 129, 82, .1); }
 .preorder-search > svg { flex: 0 0 auto; }
@@ -481,8 +499,6 @@
 .preorder-dish-info strong { overflow: hidden; color: #35463b; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .preorder-dish-info small { display: -webkit-box; overflow: hidden; color: #7b887e; font-size: 11px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .preorder-dish-info b { color: #52785b; font-size: 13px; }
-.preorder-check { display: grid; width: 23px; height: 23px; flex: 0 0 auto; place-items: center; border: 1px solid #dce3da; border-radius: 7px; color: #fff; }
-.preorder-check.checked { border-color: #4d8c5f; background: #4d8c5f; }
 .preorder-customize { display: flex; align-items: center; gap: 9px; padding: 0 10px 10px; }
 .preorder-customize input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid #e1e8df; border-radius: 8px; outline: none; background: white; font-size: 12px; }
 .preorder-customize input:focus { border-color: #83ae91; box-shadow: 0 0 0 3px rgba(60, 129, 82, .1); }
@@ -592,6 +608,7 @@
   .preorder-modal-totals { grid-template-columns: 1fr; gap: 0; }
   .preorder-modal-footer .btn-primary { width: 100%; }
   .preorder-dish-list.preorder-picker-grid { grid-template-columns: minmax(0, 1fr); }
+  .preorder-suggestion-list { grid-template-columns: minmax(0, 1fr); }
   .preorder-dish-image,
   .preorder-dish-placeholder { width: 60px; height: 60px; }
 }

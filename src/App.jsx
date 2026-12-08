@@ -29,6 +29,7 @@ import CategoriesPage from './pages/CategoriesPage';
 import IngredientsPage from './pages/IngredientsPage';
 import RestaurantReviewsPage from './pages/RestaurantReviewsPage';
 import ManagerReviewsPage from './pages/ManagerReviewsPage';
+import RecommendationTrainingPage from './pages/RecommendationTrainingPage';
 import PublicHomePage from './pages/PublicHomePage';
 import ChatPage from './pages/ChatPage';
 
@@ -237,6 +238,15 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['manager']}>
                 <TopSellingDishesPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/recommendation-training"
+            element={
+              <ProtectedRoute allowedRoles={['manager']}>
+                <RecommendationTrainingPage />
               </ProtectedRoute>
             }
           />

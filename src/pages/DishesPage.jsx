@@ -220,6 +220,9 @@ export default function DishesPage() {
         ingredients: (fullDish.ingredients || []).map((ingredient) => ({
           ingredient_id: Number(ingredient.id),
           quantity_g: ingredient.quantity_g == null ? '' : String(ingredient.quantity_g),
+          is_main: ingredient.is_main == null
+            ? ingredient.quantity_g != null
+            : Boolean(ingredient.is_main),
         })),
         tags: (fullDish.tags || []).map((tag) => Number(tag.id)),
       });
@@ -237,7 +240,7 @@ export default function DishesPage() {
       ...f,
       ingredients: f.ingredients.some((item) => item.ingredient_id === Number(id))
         ? f.ingredients.filter((item) => item.ingredient_id !== Number(id))
-        : [...f.ingredients, { ingredient_id: Number(id), quantity_g: '' }],
+        : [...f.ingredients, { ingredient_id: Number(id), quantity_g: '', is_main: true }],
     }));
   }
 
@@ -256,6 +259,15 @@ export default function DishesPage() {
       ...current,
       ingredients: current.ingredients.map((item) => (
         item.ingredient_id === Number(id) ? { ...item, quantity_g: quantity } : item
+      )),
+    }));
+  }
+
+  function updateIngredientRole(id, isMain) {
+    setForm((current) => ({
+      ...current,
+      ingredients: current.ingredients.map((item) => (
+        item.ingredient_id === Number(id) ? { ...item, is_main: isMain } : item
       )),
     }));
   }
@@ -341,6 +353,7 @@ export default function DishesPage() {
           quantity_g: String(ingredient.quantity_g ?? '').trim() === ''
             ? null
             : Number(ingredient.quantity_g),
+          is_main: ingredient.is_main,
         })),
         tag_ids: tags,
       };
@@ -480,7 +493,7 @@ export default function DishesPage() {
       )}
 
       {isCustomerFacing && !authLoading && !categoryId && !searchTerm.trim() && (
-        <DishRecommendations isCustomer={user?.role === 'customer'} />
+        <DishRecommendations isCustomer={user?.role === 'customer'} showItemKnn={false} />
       )}
 
       <div className="flex items-center justify-between">
@@ -615,7 +628,7 @@ export default function DishesPage() {
       )}
 
       {isCustomerFacing && !authLoading && (categoryId || searchTerm.trim()) && (
-        <DishRecommendations isCustomer={user?.role === 'customer'} />
+        <DishRecommendations isCustomer={user?.role === 'customer'} showItemKnn={false} />
       )}
 
       {isCustomerFacing && (
@@ -810,15 +823,24 @@ export default function DishesPage() {
                         </label>
                         {selectedIngredient && (
                           <div className="flex shrink-0 items-center gap-1">
+                            <select
+                              value={selectedIngredient.is_main ? 'main' : 'seasoning'}
+                              onChange={(event) => updateIngredientRole(ing.id, event.target.value === 'main')}
+                              aria-label={t('dishes.ingredientRole', { name: ing.name })}
+                              className="field-input w-28 py-1 text-xs"
+                            >
+                              <option value="main">{t('dishes.mainIngredient')}</option>
+                              <option value="seasoning">{t('dishes.seasoning')}</option>
+                            </select>
                             <input
                               type="number"
                               min="0.01"
                               step="0.01"
                               value={selectedIngredient.quantity_g}
                               onChange={(event) => updateIngredientQuantity(ing.id, event.target.value)}
-                              placeholder={t('dishes.seasoning')}
+                              placeholder={t('dishes.quantityOptional')}
                               aria-label={t('dishes.quantityGrams', { name: ing.name })}
-                              className="field-input w-24 py-1 text-right"
+                              className="field-input w-20 py-1 text-right"
                             />
                             <span className="text-xs text-slate-500">g</span>
                           </div>

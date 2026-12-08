@@ -220,6 +220,7 @@ export default function DishDetailPage() {
                 <DishRecommendations
                   isCustomer={user?.role === 'customer'}
                   compact
+                  seedDishId={id}
                   excludeDishId={id}
                 />
               )}

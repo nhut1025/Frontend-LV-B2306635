@@ -5,16 +5,41 @@ import { recommendationsApi } from '../api/recommendations';
 import { getErrorMessage } from '../api/client';
 import { useCustomerTranslation } from '../i18n/useCustomerTranslation';
 import { formatCurrency } from '../i18n/formatters';
+import { buildCompactRecommendations } from '../utils/recommendations';
 
-function RecommendationGrid({ recommendations, compact = false, t, locale }) {
+const MODEL_LABEL_KEYS = {
+  content_based: 'recommendations.personalizedTitle',
+  item_knn: 'recommendations.itemKnnTitle',
+  popularity: 'recommendations.popularTitle',
+  content_similarity: 'recommendations.contentSimilarityTitle',
+};
+
+function normalizeDishCategory(value) {
+  return String(value || '')
+    .toLocaleLowerCase('vi')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
+
+function RecommendationGrid({
+  recommendations,
+  compact = false,
+  horizontalScroll = false,
+  t,
+  locale,
+}) {
   return (
-    <div className={compact ? 'grid grid-cols-1 gap-3' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'}>
+    <div className={horizontalScroll
+      ? 'grid auto-cols-[85%] grid-flow-col snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:auto-cols-[calc((100%_-_1rem)_/_2)] lg:auto-cols-[calc((100%_-_3rem)_/_4)]'
+      : compact ? 'grid grid-cols-1 gap-3' : 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'}>
       {recommendations.map((dish) => (
         <article
           key={dish.dish_id}
           className={`flex min-w-0 gap-3 rounded-2xl border border-slate-200 p-3 transition hover:border-basil-200 hover:shadow-sm ${
             compact ? 'items-center' : 'flex-col'
-          }`}
+          } ${horizontalScroll ? 'snap-start' : ''}`}
         >
           <Link
             to={`/dishes/${dish.dish_id}`}
@@ -38,6 +63,11 @@ function RecommendationGrid({ recommendations, compact = false, t, locale }) {
             <p className="text-xs font-semibold uppercase tracking-wide text-basil-700">
               {dish.category || t('recommendations.categoryFallback')}
             </p>
+            {compact && MODEL_LABEL_KEYS[dish.model_name] && (
+              <p className="mt-1 text-[10px] font-medium text-slate-500">
+                {t(MODEL_LABEL_KEYS[dish.model_name])}
+              </p>
+            )}
             <h3 className="mt-1 line-clamp-2 font-display text-base font-semibold text-ink">
               {dish.name}
             </h3>
@@ -60,10 +90,14 @@ function RecommendationGrid({ recommendations, compact = false, t, locale }) {
 export default function DishRecommendations({
   isCustomer,
   compact = false,
+  showItemKnn = true,
+  seedDishId,
   excludeDishId,
 }) {
   const { t, locale } = useCustomerTranslation();
-  const [personalizedRecommendations, setPersonalizedRecommendations] = useState([]);
+  const [complementaryRecommendations, setComplementaryRecommendations] = useState([]);
+  const [contentBasedRecommendations, setContentBasedRecommendations] = useState([]);
+  const [itemKnnRecommendations, setItemKnnRecommendations] = useState([]);
   const [popularRecommendations, setPopularRecommendations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -75,25 +109,54 @@ export default function DishRecommendations({
     async function loadRecommendations() {
       setLoading(true);
       setError('');
-      setPersonalizedRecommendations([]);
+      setComplementaryRecommendations([]);
+      setContentBasedRecommendations([]);
+      setItemKnnRecommendations([]);
       setPopularRecommendations([]);
 
       try {
-        let personalizedResponse = null;
+        let contentBasedResponse = null;
+        let itemKnnResponse = null;
         let popularResponse;
+        if (seedDishId !== undefined && seedDishId !== null) {
+          const response = await recommendationsApi.forDish(seedDishId, { limit: 6 });
+          if (!Array.isArray(response.data?.recommendations)) {
+            throw new Error(t('recommendations.invalidData'));
+          }
+          if (active) {
+            setComplementaryRecommendations(
+              response.data.recommendations.filter((dish) => (
+                excludeDishId == null || Number(dish.dish_id) !== Number(excludeDishId)
+              )).slice(0, 3)
+            );
+          }
+          return;
+        }
         if (isCustomer) {
-          [personalizedResponse, popularResponse] = await Promise.all([
-            recommendationsApi.mine({ model: 'content_based', limit: 8 }),
-            recommendationsApi.list({ model: 'popularity', limit: 16 }),
-          ]);
+          if (compact) {
+            [itemKnnResponse, popularResponse] = await Promise.all([
+              recommendationsApi.mine({ model: 'item_knn', limit: 8 }),
+              recommendationsApi.list({ model: 'popularity', limit: 16 }),
+            ]);
+          } else {
+            [contentBasedResponse, itemKnnResponse, popularResponse] = await Promise.all([
+              recommendationsApi.mine({ model: 'content_based', limit: 8 }),
+              showItemKnn
+                ? recommendationsApi.mine({ model: 'item_knn', limit: 8 })
+                : Promise.resolve(null),
+              recommendationsApi.list({ model: 'popularity', limit: 16 }),
+            ]);
+          }
         } else {
           popularResponse = await recommendationsApi.list({ model: 'popularity', limit: 8 });
         }
 
-        const personalizedData = personalizedResponse?.data;
+        const contentBasedData = contentBasedResponse?.data;
+        const itemKnnData = itemKnnResponse?.data;
         const popularData = popularResponse.data;
         if (
-          (personalizedData && !Array.isArray(personalizedData.recommendations))
+          (contentBasedData && !Array.isArray(contentBasedData.recommendations))
+          || (itemKnnData && !Array.isArray(itemKnnData.recommendations))
           || !Array.isArray(popularData?.recommendations)
         ) {
           throw new Error(t('recommendations.invalidData'));
@@ -102,16 +165,31 @@ export default function DishRecommendations({
           const isVisibleDish = (dish) => (
             excludeDishId == null || Number(dish.dish_id) !== Number(excludeDishId)
           );
-          const personalized = personalizedData?.model === 'content_based'
-            ? personalizedData.recommendations
+          const contentBased = contentBasedData?.model === 'content_based'
+            ? contentBasedData.recommendations
               .filter(isVisibleDish)
+              .slice(0, 3)
             : [];
-          const personalizedDishIds = new Set(personalized.map((dish) => dish.dish_id));
+          const contentBasedDishIds = new Set(contentBased.map((dish) => Number(dish.dish_id)));
+          const itemKnn = showItemKnn && itemKnnData?.model === 'item_knn'
+            ? itemKnnData.recommendations
+              .filter(isVisibleDish)
+              .filter((dish) => (
+                compact || !contentBasedDishIds.has(Number(dish.dish_id))
+              ))
+              .slice(0, 3)
+            : [];
+          const personalizedDishIds = new Set([
+            ...contentBasedDishIds,
+            ...itemKnn.map((dish) => Number(dish.dish_id)),
+          ]);
           const popular = popularData.recommendations
             .filter(isVisibleDish)
-            .filter((dish) => !personalizedDishIds.has(dish.dish_id))
-            .slice(0, 8);
-          setPersonalizedRecommendations(personalized);
+            .filter((dish) => normalizeDishCategory(dish.category) !== normalizeDishCategory('Nước'))
+            .filter((dish) => !personalizedDishIds.has(Number(dish.dish_id)))
+            .slice(0, 3);
+          setContentBasedRecommendations(contentBased);
+          setItemKnnRecommendations(itemKnn);
           setPopularRecommendations(popular);
         }
       } catch (requestError) {
@@ -123,12 +201,17 @@ export default function DishRecommendations({
 
     loadRecommendations();
     return () => { active = false; };
-  }, [excludeDishId, isCustomer, reloadKey, t]);
+  }, [compact, excludeDishId, isCustomer, reloadKey, seedDishId, showItemKnn, t]);
 
-  const sidebarRecommendations = [
-    ...personalizedRecommendations,
-    ...popularRecommendations,
-  ].slice(0, 6);
+  const sidebarRecommendations = seedDishId !== undefined && seedDishId !== null
+    ? complementaryRecommendations.slice(0, 3)
+    : compact
+    ? (isCustomer ? itemKnnRecommendations.slice(0, 3) : popularRecommendations.slice(0, 3))
+    : buildCompactRecommendations(
+      contentBasedRecommendations,
+      itemKnnRecommendations,
+      popularRecommendations
+    );
 
   return (
     <section
@@ -149,13 +232,21 @@ export default function DishRecommendations({
               compact ? 'text-lg' : 'text-xl sm:text-2xl'
             }`}
           >
-            {t('recommendations.title')}
+            {seedDishId !== undefined && seedDishId !== null
+              ? t('recommendations.complementaryTitle')
+              : compact && isCustomer
+              ? t('recommendations.itemKnnTitle')
+              : t('recommendations.title')}
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             {loading
               ? t('recommendations.searching')
+              : seedDishId !== undefined && seedDishId !== null
+                ? t('recommendations.complementarySummary')
               : isCustomer
-                ? t('recommendations.personalizedAndPopular')
+                ? compact
+                  ? t('recommendations.itemKnnSummary')
+                  : t('recommendations.personalizedAndPopular')
                 : t('recommendations.popularAtRestaurant')}
           </p>
         </div>
@@ -189,15 +280,21 @@ export default function DishRecommendations({
           </div>
         ) : (compact
           ? sidebarRecommendations.length === 0
-          : personalizedRecommendations.length === 0 && popularRecommendations.length === 0) ? (
+          : contentBasedRecommendations.length === 0
+            && itemKnnRecommendations.length === 0
+            && popularRecommendations.length === 0) ? (
           <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-            {t('recommendations.empty')}
+            {seedDishId !== undefined && seedDishId !== null
+              ? t('recommendations.complementaryEmpty')
+              : compact && isCustomer
+              ? t('recommendations.itemKnnEmpty')
+              : t('recommendations.empty')}
           </p>
         ) : compact ? (
           <RecommendationGrid recommendations={sidebarRecommendations} compact t={t} locale={locale} />
         ) : (
           <div className="space-y-7">
-            {personalizedRecommendations.length > 0 && (
+            {contentBasedRecommendations.length > 0 && (
               <section aria-labelledby="personalized-recommendations-heading">
                 <h3
                   id="personalized-recommendations-heading"
@@ -205,7 +302,23 @@ export default function DishRecommendations({
                 >
                   {t('recommendations.personalizedTitle')}
                 </h3>
-                <RecommendationGrid recommendations={personalizedRecommendations} t={t} locale={locale} />
+                <RecommendationGrid
+                  recommendations={contentBasedRecommendations}
+                  horizontalScroll
+                  t={t}
+                  locale={locale}
+                />
+              </section>
+            )}
+            {showItemKnn && itemKnnRecommendations.length > 0 && (
+              <section aria-labelledby="item-knn-recommendations-heading">
+                <h3
+                  id="item-knn-recommendations-heading"
+                  className="mb-3 font-display text-lg font-semibold text-ink"
+                >
+                  {t('recommendations.itemKnnTitle')}
+                </h3>
+                <RecommendationGrid recommendations={itemKnnRecommendations} t={t} locale={locale} />
               </section>
             )}
             {popularRecommendations.length > 0 && (

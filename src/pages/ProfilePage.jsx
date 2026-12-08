@@ -100,16 +100,8 @@ export default function ProfilePage() {
     loadProfile();
   }, []);
 
-  function toggleIngredientState(id) {
-    setIngredientStates((current) => {
-      const currentState = current[id] || 'none';
-      const nextState = currentState === 'none'
-        ? 'preferred'
-        : currentState === 'preferred'
-          ? 'excluded'
-          : 'none';
-      return { ...current, [id]: nextState };
-    });
+  function setIngredientState(id, nextState) {
+    setIngredientStates((current) => ({ ...current, [id]: nextState }));
   }
 
   async function handleSubmit(e) {
@@ -284,9 +276,15 @@ export default function ProfilePage() {
   }
 
   const normalizedIngredientSearch = normalizeIngredientName(ingredientSearch.trim());
-  const filteredIngredients = ingredients.filter((ingredient) =>
-    normalizeIngredientName(ingredient.name).includes(normalizedIngredientSearch)
+  const matchesIngredientSearch = (ingredient) =>
+    normalizeIngredientName(ingredient.name).includes(normalizedIngredientSearch);
+  const mainIngredients = ingredients.filter((ingredient) => Boolean(ingredient.is_main));
+  const filteredMainIngredients = mainIngredients.filter(matchesIngredientSearch);
+  const preferredSeasonings = ingredients.filter(
+    (ingredient) => !ingredient.is_main && ingredientStates[ingredient.id] === 'preferred'
   );
+  const filteredPreferredSeasonings = preferredSeasonings.filter(matchesIngredientSearch);
+  const filteredAllIngredients = ingredients.filter(matchesIngredientSearch);
   const preferredCount = ingredients.filter(
     (ingredient) => ingredientStates[ingredient.id] === 'preferred'
   ).length;
@@ -296,6 +294,37 @@ export default function ProfilePage() {
   const hasIngredientChanges = ingredients.some(
     (ingredient) => ingredientStates[ingredient.id] !== savedIngredientStates[ingredient.id]
   );
+  const renderIngredientOption = (ingredient, targetState) => {
+    const state = ingredientStates[ingredient.id] || 'none';
+    const stateLabel = state === 'preferred'
+      ? t('profile.preferred')
+      : state === 'excluded'
+        ? t('profile.excluded')
+        : t('profile.unselected');
+    const stateClass = state === 'preferred'
+      ? 'border-basil-200 bg-basil-50 text-basil-800 hover:bg-basil-100'
+      : state === 'excluded'
+        ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100';
+    const statusDescription = t('profile.ingredientStateLabel', { name: ingredient.name, state: stateLabel });
+
+    return (
+      <button
+        key={`${targetState}-${ingredient.id}`}
+        type="button"
+        onClick={() => setIngredientState(ingredient.id, state === targetState ? 'none' : targetState)}
+        aria-label={statusDescription}
+        title={statusDescription}
+        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basil-500 focus-visible:ring-offset-2 ${stateClass}`}
+      >
+        {state === 'preferred' && <Heart size={14} aria-hidden="true" />}
+        {state === 'excluded' && <Ban size={14} aria-hidden="true" />}
+        <span className={state === 'excluded' ? 'line-through' : ''}>
+          {ingredient.name}
+        </span>
+      </button>
+    );
+  };
 
   return (
     <Layout>
@@ -539,45 +568,49 @@ export default function ProfilePage() {
                     className="field-input"
                   />
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  {filteredIngredients.map((ingredient) => {
-                    const state = ingredientStates[ingredient.id] || 'none';
-                    const stateLabel = state === 'preferred'
-                      ? t('profile.preferred')
-                      : state === 'excluded'
-                        ? t('profile.excluded')
-                        : t('profile.unselected');
-                    const stateClass = state === 'preferred'
-                      ? 'border-basil-200 bg-basil-50 text-basil-800 hover:bg-basil-100'
-                      : state === 'excluded'
-                        ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100';
-                    const statusDescription = t('profile.ingredientStateLabel', { name: ingredient.name, state: stateLabel });
+                <div className="space-y-5">
+                  <section className="space-y-2">
+                    <h3 className="text-sm font-semibold text-ink">{t('profile.likeIngredients')}</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {filteredMainIngredients.map((ingredient) => renderIngredientOption(ingredient, 'preferred'))}
+                      {filteredMainIngredients.length === 0 && (
+                        <p className="text-sm text-slate-500">
+                          {mainIngredients.length === 0
+                            ? t('profile.noMainIngredients')
+                            : t('profile.noIngredientMatches')}
+                        </p>
+                      )}
+                    </div>
+                    {preferredSeasonings.length > 0 && (
+                      <details className="rounded-lg border border-slate-200 px-3 py-2">
+                        <summary className="cursor-pointer text-sm font-medium text-slate-700">
+                          {t('profile.selectedSeasonings', { count: preferredSeasonings.length })}
+                        </summary>
+                        <p className="mt-2 text-xs text-slate-500">{t('profile.selectedSeasoningsHelp')}</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {filteredPreferredSeasonings.map((ingredient) => renderIngredientOption(ingredient, 'preferred'))}
+                          {filteredPreferredSeasonings.length === 0 && (
+                            <p className="text-sm text-slate-500">{t('profile.noIngredientMatches')}</p>
+                          )}
+                        </div>
+                      </details>
+                    )}
+                  </section>
 
-                    return (
-                      <button
-                        key={ingredient.id}
-                        type="button"
-                        onClick={() => toggleIngredientState(ingredient.id)}
-                        aria-label={statusDescription}
-                        title={statusDescription}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-basil-500 focus-visible:ring-offset-2 ${stateClass}`}
-                      >
-                        {state === 'preferred' && <Heart size={14} aria-hidden="true" />}
-                        {state === 'excluded' && <Ban size={14} aria-hidden="true" />}
-                        <span className={state === 'excluded' ? 'line-through' : ''}>
-                          {ingredient.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {filteredIngredients.length === 0 && (
-                    <p className="text-sm text-slate-500">
-                      {ingredients.length === 0
-                        ? t('profile.noIngredients')
-                        : t('profile.noIngredientMatches')}
-                    </p>
-                  )}
+                  <section className="space-y-2">
+                    <h3 className="text-sm font-semibold text-ink">{t('profile.avoidIngredients')}</h3>
+                    <p className="text-xs text-slate-500">{t('profile.avoidIngredientsHelp')}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {filteredAllIngredients.map((ingredient) => renderIngredientOption(ingredient, 'excluded'))}
+                      {filteredAllIngredients.length === 0 && (
+                        <p className="text-sm text-slate-500">
+                          {ingredients.length === 0
+                            ? t('profile.noIngredients')
+                            : t('profile.noIngredientMatches')}
+                        </p>
+                      )}
+                    </div>
+                  </section>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-slate-600">

@@ -3,18 +3,20 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight, CalendarDays, Check, CheckCircle2,
   Clock3, Eye, Loader2, MapPin, Minus, Plus, Search, ShieldCheck,
-  PanelRightClose, PanelRightOpen, ShoppingBag, Users, Utensils, UtensilsCrossed, X,
+  PanelRightClose, PanelRightOpen, ShoppingBag, Sparkles, Users, Utensils, UtensilsCrossed, X,
 } from 'lucide-react';
 import Alert from '../components/Alert';
 import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { dishesApi } from '../api/dishes';
+import { recommendationsApi } from '../api/recommendations';
 import { reservationsApi } from '../api/reservations';
 import { settingsApi } from '../api/settings';
 import { usersApi } from '../api/users';
 import { getErrorMessage } from '../api/client';
 import { useCustomerTranslation } from '../i18n/useCustomerTranslation';
 import { formatCurrency, formatDate } from '../i18n/formatters';
+import { getSmallestAdequateTables } from '../utils/tableCapacity';
 import './ReservationPage.css';
 
 const TABLE_SLOTS = [
@@ -425,6 +427,12 @@ export default function ReservationPage({ embedded = false, tables = [], loading
   const [dishSelections, setDishSelections] = useState({});
   const [dishesLoading, setDishesLoading] = useState(true);
   const [dishesError, setDishesError] = useState('');
+  const [selectedDishCategory, setSelectedDishCategory] = useState('');
+  const [preferenceRecommendations, setPreferenceRecommendations] = useState([]);
+  const [popularDishRecommendations, setPopularDishRecommendations] = useState([]);
+  const [complementaryDishRecommendations, setComplementaryDishRecommendations] = useState([]);
+  const [dishRecommendationsLoading, setDishRecommendationsLoading] = useState(false);
+  const [dishRecommendationsError, setDishRecommendationsError] = useState('');
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [profilePhone, setProfilePhone] = useState(user?.phone || '');
@@ -438,6 +446,7 @@ export default function ReservationPage({ embedded = false, tables = [], loading
     reservation_hold_minutes: 15,
   });
   const expiryRef = useRef(null);
+  const dishPickerRef = useRef(null);
   const today = getLocalDateString(now);
   const openTime = reservationRules.reservation_open_time;
   const closeTime = reservationRules.reservation_close_time;
@@ -529,6 +538,136 @@ export default function ReservationPage({ embedded = false, tables = [], loading
     return () => { active = false; };
   }, []);
 
+  const selectedDishIds = useMemo(
+    () => Object.keys(dishSelections).map(Number).sort((left, right) => left - right),
+    [dishSelections]
+  );
+  const selectedDishIdsKey = selectedDishIds.join(',');
+  const dishesById = useMemo(
+    () => new Map(dishes.map((dish) => [Number(dish.id), dish])),
+    [dishes]
+  );
+
+  useEffect(() => {
+    if (!showDishMenu || !selectedDishIdsKey) return;
+    dishPickerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [selectedDishIdsKey, showDishMenu]);
+
+  useEffect(() => {
+    if (!showDishMenu || dishesLoading || dishes.length === 0) return undefined;
+    let active = true;
+    setDishRecommendationsLoading(true);
+    setDishRecommendationsError('');
+    setPreferenceRecommendations([]);
+    setPopularDishRecommendations([]);
+    setComplementaryDishRecommendations([]);
+    const timerId = setTimeout(async () => {
+      const toVisibleRecommendations = (rows, fallbackModel) => rows
+        .map((row) => {
+          const dishId = Number(row.dish_id);
+          const dish = dishesById.get(dishId);
+          if (!dish || normalizeDishSearch(dish.category) === normalizeDishSearch('Nước')) {
+            return null;
+          }
+          return {
+            ...dish,
+            ...row,
+            dish_id: dishId,
+            model_name: row.model_name || fallbackModel,
+          };
+        })
+        .filter(Boolean);
+
+      try {
+        if (selectedDishIds.length > 0) {
+          const response = await recommendationsApi.forDishes(selectedDishIds, { limit: 8 });
+          if (!Array.isArray(response.data?.recommendations)) {
+            throw new Error(t('recommendations.invalidData'));
+          }
+          if (active) {
+            setComplementaryDishRecommendations(
+              toVisibleRecommendations(response.data.recommendations, 'item_knn').slice(0, 3)
+            );
+            setPreferenceRecommendations([]);
+            setPopularDishRecommendations([]);
+          }
+          return;
+        }
+
+        const requestTasks = user?.role === 'customer'
+          ? [
+            recommendationsApi.mine({ model: 'content_based', limit: 8 }),
+            recommendationsApi.list({ model: 'popularity', limit: 12 }),
+          ]
+          : [recommendationsApi.list({ model: 'popularity', limit: 12 })];
+        const settledResponses = await Promise.allSettled(requestTasks);
+        const errors = [];
+        const readRecommendations = (result, requestedModel) => {
+          if (result.status === 'rejected') {
+            errors.push(getErrorMessage(result.reason));
+            return { model: requestedModel, recommendations: [] };
+          }
+          if (!Array.isArray(result.value.data?.recommendations)) {
+            errors.push(t('recommendations.invalidData'));
+            return { model: requestedModel, recommendations: [] };
+          }
+          return {
+            model: result.value.data.model || requestedModel,
+            recommendations: result.value.data.recommendations,
+          };
+        };
+        const preferenceResponse = user?.role === 'customer'
+          ? readRecommendations(settledResponses[0], 'content_based')
+          : null;
+        const popularResponse = readRecommendations(
+          settledResponses[user?.role === 'customer' ? 1 : 0],
+          'popularity'
+        );
+        const preferenceRows = preferenceResponse?.model === 'content_based'
+          ? preferenceResponse.recommendations
+          : [];
+        const fallbackPopularRows = preferenceResponse?.model === 'popularity'
+          ? preferenceResponse.recommendations
+          : [];
+        const popularRows = [
+          ...fallbackPopularRows,
+          ...popularResponse.recommendations,
+        ];
+        const preferred = toVisibleRecommendations(preferenceRows, 'content_based');
+        const preferredIds = new Set(preferred.map((dish) => dish.dish_id));
+        const popular = toVisibleRecommendations(popularRows, 'popularity')
+          .filter((dish) => !preferredIds.has(dish.dish_id));
+        const uniquePopular = [...new Map(
+          popular.map((dish) => [dish.dish_id, dish])
+        ).values()];
+        if (active) {
+          setPreferenceRecommendations(preferred.slice(0, 3));
+          setPopularDishRecommendations(uniquePopular.slice(0, 3));
+          setComplementaryDishRecommendations([]);
+          setDishRecommendationsError(errors.join(' '));
+        }
+      } catch (requestError) {
+        if (active) setDishRecommendationsError(getErrorMessage(requestError));
+      } finally {
+        if (active) setDishRecommendationsLoading(false);
+      }
+    }, 250);
+
+    return () => {
+      active = false;
+      clearTimeout(timerId);
+    };
+  }, [
+    dishes,
+    dishesById,
+    dishesLoading,
+    selectedDishIdsKey,
+    showDishMenu,
+    t,
+    user?.role,
+    user?.id,
+  ]);
+
   useEffect(() => {
     if (!hold) return undefined;
     expiryRef.current = Date.now() + hold.hold_minutes * 60 * 1000;
@@ -570,13 +709,45 @@ export default function ReservationPage({ embedded = false, tables = [], loading
     const selection = dishSelections[dish.id];
     return sum + (selection ? Number(dish.price) * selection.quantity : 0);
   }, 0);
+  const dishCategories = useMemo(
+    () => [...new Set(dishes.map((dish) => dish.category || t('reservation.uncategorizedCategory')))]
+      .sort((left, right) => left.localeCompare(right, locale)),
+    [dishes, locale, t]
+  );
   const filteredDishes = useMemo(() => {
     const query = normalizeDishSearch(dishSearch);
-    if (!query) return dishes;
-    return dishes.filter((dish) => normalizeDishSearch(
-      `${dish.name} ${dish.category || ''} ${dish.description || ''}`
-    ).includes(query));
-  }, [dishSearch, dishes]);
+    return dishes.filter((dish) => {
+      const category = dish.category || t('reservation.uncategorizedCategory');
+      return (!selectedDishCategory || category === selectedDishCategory)
+        && (!query || normalizeDishSearch(
+          `${dish.name} ${category} ${dish.description || ''}`
+        ).includes(query));
+    });
+  }, [dishSearch, dishes, selectedDishCategory, t]);
+  const orderedDishes = useMemo(
+    () => [...filteredDishes].sort((first, second) => (
+      Number(Boolean(dishSelections[second.id])) - Number(Boolean(dishSelections[first.id]))
+    )),
+    [dishSelections, filteredDishes]
+  );
+  const recommendationGroups = selectedDishIds.length > 0
+    ? [{
+      key: 'complementary',
+      title: t('reservation.complementaryDishSuggestions'),
+      dishes: complementaryDishRecommendations,
+    }]
+    : [
+      {
+        key: 'preference',
+        title: t('reservation.preferenceDishSuggestions'),
+        dishes: preferenceRecommendations,
+      },
+      {
+        key: 'popular',
+        title: t('reservation.popularDishSuggestions'),
+        dishes: popularDishRecommendations,
+      },
+    ].filter((group) => group.dishes.length > 0);
   const searched = suggestions.length > 0 || Boolean(form.party_size && error && !hold);
   const [reservationHour, reservationMinute] = form.reservation_time.split(':');
   const sameDayReservation = form.reservation_date === today;
@@ -688,9 +859,7 @@ export default function ReservationPage({ embedded = false, tables = [], loading
     try {
       const openTables = tables.filter((table) => table.status === 'trong');
       const partySize = Number(form.party_size);
-      const singles = openTables
-        .filter((table) => Number(table.capacity) >= partySize)
-        .sort((first, second) => Number(first.capacity) - Number(second.capacity))
+      const singles = getSmallestAdequateTables(openTables, partySize)
         .map((table) => ({
           key: `table-${table.id}`,
           tables: [table],
@@ -1066,6 +1235,67 @@ export default function ReservationPage({ embedded = false, tables = [], loading
         >
           <div className="preorder-picker">
             <p className="preorder-disclaimer">{t('reservation.preorderDisclaimer')}</p>
+            <section className="preorder-recommendations" aria-labelledby="preorder-recommendations-heading">
+              <h3 id="preorder-recommendations-heading" className="preorder-recommendations-title">
+                <Sparkles size={16} aria-hidden="true" />
+                {t('reservation.dishSuggestions')}
+              </h3>
+              {dishRecommendationsError && <Alert type="error">{dishRecommendationsError}</Alert>}
+              {dishRecommendationsLoading ? (
+                <div className="preorder-loading">
+                  <Loader2 size={16} className="animate-spin" />
+                  {t('reservation.loadingDishSuggestions')}
+                </div>
+              ) : recommendationGroups.length > 0 ? (
+                <div className="preorder-suggestion-groups">
+                  {recommendationGroups.map((group) => (
+                    <section key={group.key} aria-label={group.title}>
+                      <h4 className="preorder-suggestion-heading">{group.title}</h4>
+                      <div className="preorder-suggestion-list">
+                        {group.dishes.map((dish) => {
+                          const dishId = Number(dish.dish_id);
+                          const isSelected = Boolean(dishSelections[dishId]);
+                          return (
+                            <article key={dishId} className="preorder-suggestion">
+                              {dish.image_url ? (
+                                <img src={dish.image_url} alt="" />
+                              ) : (
+                                <span className="preorder-suggestion-placeholder">
+                                  <Utensils size={17} aria-hidden="true" />
+                                </span>
+                              )}
+                              <span className="preorder-suggestion-info">
+                                <small>{dish.category || t('reservation.uncategorizedCategory')}</small>
+                                <strong>{dish.name}</strong>
+                                <b>{formatCurrency(dish.price, locale)}</b>
+                              </span>
+                              <button
+                                type="button"
+                                disabled={isSelected}
+                                onClick={() => toggleDish(dishId)}
+                                aria-label={t(isSelected
+                                  ? 'reservation.suggestedDishAdded'
+                                  : 'reservation.addSuggestedDish', { name: dish.name })}
+                              >
+                                {isSelected
+                                  ? t('reservation.suggestedDishAddedShort')
+                                  : t('reservation.addSuggestedDishShort')}
+                              </button>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              ) : !dishRecommendationsError ? (
+                <p className="preorder-suggestion-empty">
+                  {t(selectedDishIds.length > 0
+                    ? 'reservation.noComplementarySuggestions'
+                    : 'reservation.noDishSuggestions')}
+                </p>
+              ) : null}
+            </section>
             {dishesLoading ? (
               <div className="preorder-loading"><Loader2 size={20} className="animate-spin" />{t('reservation.loadingMenu')}</div>
             ) : dishesError ? (
@@ -1093,10 +1323,31 @@ export default function ReservationPage({ embedded = false, tables = [], loading
                   </label>
                   <span className="preorder-picker-count">{t('reservation.availableDishCount', { count: filteredDishes.length })}</span>
                 </div>
-                <div className="preorder-dish-list preorder-picker-grid">
+                <div className="preorder-category-filters" role="group" aria-label={t('reservation.dishCategories')}>
+                  <button
+                    type="button"
+                    className={!selectedDishCategory ? 'active' : ''}
+                    aria-pressed={!selectedDishCategory}
+                    onClick={() => setSelectedDishCategory('')}
+                  >
+                    {t('reservation.allDishCategories')}
+                  </button>
+                  {dishCategories.map((category) => (
+                    <button
+                      type="button"
+                      key={category}
+                      className={selectedDishCategory === category ? 'active' : ''}
+                      aria-pressed={selectedDishCategory === category}
+                      onClick={() => setSelectedDishCategory(category)}
+                    >
+                      {category}
+                    </button>
+                  ))}
+                </div>
+                <div ref={dishPickerRef} className="preorder-dish-list preorder-picker-grid">
                   {filteredDishes.length === 0 ? (
                     <p className="preorder-empty">{t('reservation.noMatchingDishes')}</p>
-                  ) : filteredDishes.map((dish) => {
+                  ) : orderedDishes.map((dish) => {
                     const selection = dishSelections[dish.id];
                     return (
                       <article key={dish.id} className={`preorder-dish${selection ? ' selected' : ''}`}>
@@ -1112,11 +1363,11 @@ export default function ReservationPage({ embedded = false, tables = [], loading
                             <span className="preorder-dish-placeholder"><Utensils size={22} /></span>
                           )}
                           <span className="preorder-dish-info">
+                            <small>{dish.category || t('reservation.uncategorizedCategory')}</small>
                             <strong>{dish.name}</strong>
                             {dish.description && <small>{dish.description}</small>}
                             <b>{formatCurrency(dish.price, locale)}</b>
                           </span>
-                          <span className={`preorder-check${selection ? ' checked' : ''}`}>{selection && <Check size={15} />}</span>
                         </button>
                         {selection && (
                           <div className="preorder-customize">

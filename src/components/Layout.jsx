@@ -1,7 +1,7 @@
 // src/components/Layout.jsx
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
-import { UtensilsCrossed, Grid3x3, LogOut, ChefHat, UserRound, Users2, Receipt, Landmark, Flame, Banknote, PhoneCall, Tags, Leaf, Star, MessageSquareText, X, Clock3, CalendarClock, MessageCircle, TrendingUp } from 'lucide-react';
+import { UtensilsCrossed, Grid3x3, LogOut, ChefHat, UserRound, Users2, Receipt, Landmark, Flame, Banknote, PhoneCall, Tags, Leaf, Star, MessageSquareText, X, Clock3, CalendarClock, MessageCircle, TrendingUp, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { reservationsApi } from '../api/reservations';
 import { billsApi } from '../api/bills';
@@ -31,6 +31,7 @@ const navItems = [
   { to: '/payment-history', label: 'Lịch sử giao dịch', icon: Receipt, roles: ['thu_ngan'] },
   { to: '/finance', label: 'Thu chi', icon: Banknote, roles: ['manager'] },
   { to: '/top-selling-dishes', label: 'Món bán chạy', icon: TrendingUp, roles: ['manager'] },
+  { to: '/recommendation-training', label: 'Huấn luyện gợi ý', icon: Sparkles, roles: ['manager'] },
   { to: '/bank-settings', label: 'Tài khoản nhận cọc', icon: Landmark, roles: ['manager'] },
   { to: '/reservation-timing', label: 'Thời gian đặt bàn', icon: Clock3, roles: ['manager'] },
 ];
